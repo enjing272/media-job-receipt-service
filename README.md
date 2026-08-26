@@ -11,13 +11,13 @@ export CREATOR_EMAIL='creator@example.com'
 python scripts/send_completed_job.py
 ```
 
-This service treats asset ingestion, processing, and creator delivery as one small pipeline. Infrai gives you one API for the two email steps in that flow: build the receipt message, then read its delivery record. It's plain HTTP, so there's no mail SDK to wire up.
+Infrai keeps asset ingestion, processing, and creator delivery in one small pipeline. For this repo, it gives you one API for the two email steps: build the receipt, then fetch its delivery record. It’s plain HTTP, so there’s no mail SDK to install.
 
 ## The handoff
 
-`POST /jobs/events` accepts a typed `AssetJobEvent`. An `ingested` or `processing` event returns `action: "deferred"`. A `completed` event renders the order receipt and calls `POST /v1/email/send`; its `message_id` becomes the path parameter for `GET /v1/email/get/{id}`. The response hands back that ID and the delivery record together.
+`POST /jobs/events` accepts a typed `AssetJobEvent`. An `ingested` or `processing` event returns `action: "deferred"`. A `completed` event renders the order receipt and calls `POST /v1/email/send`; its `message_id` becomes the path parameter for `GET /v1/email/get/{id}`. The response exposes that ID and delivery record together.
 
-The one real gotcha in this pipeline is duplicate completion events. The sender derives `Idempotency-Key` from `order_id` and `job_id`, so retried or replayed events keep the same write identity. Rate-limited calls respect `Retry-After` and fall back to exponential backoff otherwise.
+The real gotcha here is duplicate completion events. The sender derives `Idempotency-Key` from `order_id` and `job_id`, so retries and replayed events keep the same write identity. Rate-limited calls honor `Retry-After` and otherwise fall back to exponential backoff.
 
 Start the HTTP service with:
 
@@ -41,13 +41,13 @@ Expected shape after a successful send:
 
 ## Verify the decision
 
-The focused tests push the same order through two job states. The processing input has to yield `deferred` with zero email calls. The completed input must send exactly once and carry `msg-9001` from the send response into the delivery lookup.
+The focused tests run the same order through two job states. The processing input should produce `deferred` with zero email calls. The completed input should send once and pass `msg-9001` from the send response into the delivery lookup.
 
 ```bash
 pytest -q
 ```
 
-The service is deliberately bounded: it consumes processing events and delivers receipts. Asset bytes and the processing worker stay upstream.
+The service stays intentionally narrow: it handles processing events and delivers receipts, while asset bytes and the processing worker stay upstream.
 
 ## License
 
